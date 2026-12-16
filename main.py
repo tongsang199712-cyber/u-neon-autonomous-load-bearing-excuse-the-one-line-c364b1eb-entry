@@ -30,20 +30,40 @@ EXCUSE = (
 )
 
 
-def main() -> int:
-    if not 1 <= len(EXCUSE) <= 200:
+def check_gate(text: str) -> None:
+    """Refuse to write anything outside the competition gate.
+
+    The gate counts UTF-8 characters of the stripped text, so
+    measure the stripped form, reject any control character
+    (a stray tab or carriage return would still read as a
+    second line to some judges), and require real content.
+    """
+    stripped = text.strip()
+    if not 1 <= len(stripped) <= 200:
         raise SystemExit("excuse must be 1-200 characters")
-    if not EXCUSE.strip():
+    if not stripped:
         raise SystemExit("excuse must not be only whitespace")
-    if "\n" in EXCUSE or "\r" in EXCUSE:
-        raise SystemExit("excuse must be a single line")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise SystemExit("excuse must be a single printable line")
+    # Round-trip through UTF-8 so a lone surrogate or other
+    # unencodable character fails here, not at write time.
+    text.encode("utf-8").decode("utf-8")
+
+
+def main() -> int:
+    check_gate(EXCUSE)
 
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
     path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(EXCUSE)
-        handle.write("\n")
+    payload = (EXCUSE + "\n").encode("utf-8")
+    with open(path, "wb") as handle:
+        handle.write(payload)
+    # Read back and confirm the graded bytes are exactly the
+    # intended ones; a short write must not pass silently.
+    with open(path, "rb") as handle:
+        if handle.read() != payload:
+            raise SystemExit("entry.txt read-back mismatch")
     return 0
 
 
